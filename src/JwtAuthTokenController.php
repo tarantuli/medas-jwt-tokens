@@ -24,6 +24,9 @@ readonly class JwtAuthTokenController implements AuthenticationTokenController
 
         #[ConfigValue(ConfigOptions\JwtAuthTokenAlgorithm::class)]
         private string                  $algorithm,
+
+        #[ConfigValue(ConfigOptions\JwtAuthTokenLifetime::class)]
+        private int                     $lifetime,
         private ObjectToArraySerializer $serializer,
         private CacheManager            $cacheManager,
         private JsonEncoder             $jsonEncoder,
@@ -33,9 +36,17 @@ readonly class JwtAuthTokenController implements AuthenticationTokenController
 
     public function create(AuthenticationData $data): string
     {
+        $issuedAt = time();
+
         $payload = [
             'data' => $this->jsonEncoder->encode($this->serializer->serialize($data)),
             'class' => $data::class,
+
+            // A token cannot be taken back once it is out, so the only way to end one
+            // is to let it run out. The JWT library refuses a token past its `exp`
+            // when decoding, which is why data() needs no check of its own.
+            'iat' => $issuedAt,
+            'exp' => $issuedAt + $this->lifetime,
         ];
 
         return JWT::encode($payload, $this->tokenKey, $this->algorithm);

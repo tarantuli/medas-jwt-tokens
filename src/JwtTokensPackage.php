@@ -6,7 +6,9 @@ namespace Medas\JwtTokens;
 
 use Medas\Core\{AsSingleton, BasePackage};
 use Medas\Json\JsonPackage;
+use Medas\ObjectInstantiator\ObjectInstantiatorPackage;
 use Medas\ObjectToArraySerializer\ObjectToArraySerializerPackage;
+use Medas\RamseyUuidBridge\RamseyUuidBridgePackage;
 
 class JwtTokensPackage extends BasePackage
 {
@@ -17,6 +19,14 @@ class JwtTokensPackage extends BasePackage
         return [
             JsonPackage::instance(),
             ObjectToArraySerializerPackage::instance(),
+        ];
+    }
+
+    public function devDependencies(): array
+    {
+        return [
+            ObjectInstantiatorPackage::instance(),
+            RamseyUuidBridgePackage::instance(),
         ];
     }
 

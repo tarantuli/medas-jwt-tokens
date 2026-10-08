@@ -8,14 +8,17 @@ A JWT-based implementation of `AuthenticationTokenController` using `firebase/ph
 
 Decoded token payloads are cached in the memory cache (keyed by SHA1 of the token string), so repeated calls to `data()` within a single request only decode the JWT once.
 
+Every token carries an `iat` and an `exp` claim; `data()` and `userId()` return `null` for a token past its `exp`. Tokens issued before these claims existed have no `exp` and stay valid until the key is changed.
+
 **Important:** JWT tokens cannot be invalidated server-side — `invalidate()` is a no-op. Use `medas-api-keys`'s `NamedTokenManager` instead if you need revocable tokens.
 
 ## Configuration options
 
-| Option                 | Default         | Description                                   |
-|------------------------|-----------------|-----------------------------------------------|
-| `jwt-tokens.key`       | none (required) | Secret key used to sign and verify tokens     |
-| `jwt-tokens.algorithm` | `HS256`         | JWT signing algorithm (e.g. `HS256`, `RS256`) |
+| Option                                      | Default         | Description                                              |
+|---------------------------------------------|-----------------|----------------------------------------------------------|
+| `jwt-tokens.authentication-token-key`       | none (required) | Secret key used to sign and verify tokens                |
+| `jwt-tokens.authentication-token-algorithm` | `HS256`         | JWT signing algorithm (e.g. `HS256`, `RS256`)            |
+| `jwt-tokens.authentication-token-lifetime`  | `54000` (15 h)  | Seconds a token stays valid after it is issued           |
 
 ## Usage
 
@@ -35,8 +38,9 @@ Since `JwtAuthTokenController` implements `AuthenticationTokenController`, it is
 
 ```yaml
 jwt-tokens:
-  key: $env(JWT_SECRET_KEY)
-  algorithm: HS256
+  authentication-token-key: $env(JWT_SECRET_KEY)
+  authentication-token-algorithm: HS256
+  authentication-token-lifetime: 54000
 ```
 
 ```
