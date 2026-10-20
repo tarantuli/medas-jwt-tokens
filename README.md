@@ -8,9 +8,11 @@ A JWT-based implementation of `AuthenticationTokenController` using `firebase/ph
 
 Decoded token payloads are cached in the memory cache (keyed by SHA1 of the token string), so repeated calls to `data()` within a single request only decode the JWT once.
 
-Every token carries an `iat` and an `exp` claim; `data()` and `userId()` return `null` for a token past its `exp`. Tokens issued before these claims existed have no `exp` and stay valid until the key is changed.
+Every token carries an `iat` and an `exp` claim; `data()` and `userId()` return `null` for a token past its `exp`, and for a token without these claims (issued before they existed).
 
-**Important:** JWT tokens cannot be invalidated server-side — `invalidate()` is a no-op. Use `medas-api-keys`'s `NamedTokenManager` instead if you need revocable tokens.
+**Revoking tokens.** `invalidate()` is a no-op: a JWT holds everything needed to accept it. An application that needs to take tokens back registers a `Medas\JwtTokens\Interfaces\RevocationChecker`. `JwtAuthTokenController` asks it about every token that is otherwise valid, passing the decoded data and the token's `iat`; a token it reports as revoked gives `null`. A typical checker keeps a moment per user before which that user's tokens no longer count. Without a registered checker, a token counts until its `exp`. For individually revocable tokens, see `medas-api-keys`'s `NamedTokenManager`.
+
+Decoded results are cached per token in the memory cache, revocation included, so a token revoked during a request may still be accepted within that same process.
 
 ## Configuration options
 
