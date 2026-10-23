@@ -16,11 +16,26 @@ Decoded results are cached per token in the memory cache, revocation included, s
 
 ## Configuration options
 
-| Option                                      | Default         | Description                                              |
-|---------------------------------------------|-----------------|----------------------------------------------------------|
-| `jwt-tokens.authentication-token-key`       | none (required) | Secret key used to sign and verify tokens                |
-| `jwt-tokens.authentication-token-algorithm` | `HS256`         | JWT signing algorithm (e.g. `HS256`, `RS256`)            |
-| `jwt-tokens.authentication-token-lifetime`  | `54000` (15 h)  | Seconds a token stays valid after it is issued           |
+| Option                                               | Default        | Description                                                                 |
+|------------------------------------------------------|----------------|-----------------------------------------------------------------------------|
+| `jwt-tokens.authentication-token-key`                | empty          | Signs tokens: the shared secret (HMAC), or the private key (asymmetric)     |
+| `jwt-tokens.authentication-token-verification-key`   | empty          | Asymmetric only: the public key, for an application that only verifies      |
+| `jwt-tokens.authentication-token-algorithm`          | `HS256`        | JWT signing algorithm (e.g. `HS256`, `RS256`, `ES256`)                      |
+| `jwt-tokens.authentication-token-lifetime`           | `54000` (15 h) | Seconds a token stays valid after it is issued                              |
+
+**Keys.** With an HMAC algorithm (`HS256`, the default), `authentication-token-key` is a shared secret that both signs
+and verifies, as before. With an asymmetric algorithm (`RS256`, `PS256`, `ES256`…), it is the private key, and only the
+application that issues tokens has it. Applications that only accept tokens set `authentication-token-verification-key`
+to the public key and leave `authentication-token-key` empty: they can verify tokens but not make them (`create()` throws
+`CannotSignTokens`). The issuing application needs no verification key; the public half of its private key is used.
+For asymmetric algorithms, both settings take the PEM itself or the path to a PEM file. The verifying side always uses
+the configured algorithm, so a token whose header names another one (e.g. HS256 signed with the public key) is refused.
+
+```
+# Issuer
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-private.pem
+openssl pkey -in jwt-private.pem -pubout -out jwt-public.pem
+```
 
 ## Usage
 

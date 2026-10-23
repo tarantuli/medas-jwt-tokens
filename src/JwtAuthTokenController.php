@@ -15,9 +15,35 @@ use Medas\Core\{
 use Medas\Json\JsonEncoder;
 use Medas\ObjectToArraySerializer\ObjectToArraySerializer;
 
+/**
+ * Signs and verifies JWTs.
+ *
+ * With an HMAC algorithm (HS256, the default), one shared secret both signs and verifies, so every application that
+ * can verify a token can also make one. With an asymmetric algorithm (RS256, ES256…), the issuing application holds
+ * the private key and the others only the public key: they accept tokens but can't make them. An application with
+ * only a verification key gets CannotSignTokens from create().
+ */
 #[Service]
 readonly class JwtAuthTokenController implements AuthenticationTokenController
 {
+    private const array ASYMMETRIC_PREFIXES = ['RS', 'PS', 'ES'];
+
+    /**
+     * A PEM key as is, or the contents of the PEM file the setting names (a multi-line key is awkward in .env)
+     */
+    private static function readKey(string $value): string
+    {
+        if ($value === '' || str_starts_with(ltrim($value), '-----BEGIN')) {
+            return $value;
+        }
+
+        if (is_file($value) && is_readable($value)) {
+            return (string) file_get_contents($value);
+        }
+
+        return $value;
+    }
+
     public function __construct(
         #[ConfigValue(ConfigOptions\JwtAuthTokenKey::class)]
         private string                            $tokenKey,
@@ -33,12 +59,21 @@ readonly class JwtAuthTokenController implements AuthenticationTokenController
 
         // Optional: an application that can take tokens back registers one.
         private Interfaces\RevocationChecker|null $revocationChecker = null,
+
+        #[ConfigValue(ConfigOptions\JwtAuthTokenVerificationKey::class)]
+        private string                            $verificationKey = '',
     )
     {
     }
 
     public function create(AuthenticationData $data): string
     {
+        $signingKey = $this->signingKey();
+
+        if ($signingKey === '') {
+            throw new Exceptions\CannotSignTokens($this->algorithm);
+        }
+
         $issuedAt = time();
 
         $payload = [
@@ -52,7 +87,15 @@ readonly class JwtAuthTokenController implements AuthenticationTokenController
             'exp' => $issuedAt + $this->lifetime,
         ];
 
-        return JWT::encode($payload, $this->tokenKey, $this->algorithm);
+        return JWT::encode($payload, $signingKey, $this->algorithm);
+    }
+
+    /**
+     * The shared secret, or the private key
+     */
+    private function signingKey(): string
+    {
+        return $this->isAsymmetric() ? self::readKey($this->tokenKey) : $this->tokenKey;
     }
 
     public function invalidate(string $token): void
@@ -74,10 +117,18 @@ readonly class JwtAuthTokenController implements AuthenticationTokenController
 
     private function decode(string $token): AuthenticationData|null
     {
-        try {
-            $payload = JWT::decode($token, new Key($this->tokenKey, $this->algorithm));
+        $key = $this->verificationKey();
+
+        if ($key === '') {
+            return null;
         }
-        catch (\Exception) {
+
+        // The Key binds the algorithm, so a token whose header names another one (say HS256, signed with the public
+        // key as the secret) is refused
+        try {
+            $payload = JWT::decode($token, new Key($key, $this->algorithm));
+        }
+        catch (\Throwable) {
             return null;
         }
 
@@ -109,6 +160,40 @@ readonly class JwtAuthTokenController implements AuthenticationTokenController
         }
 
         return $authenticationData;
+    }
+
+    /**
+     * The shared secret, or the public key: the verification key if one is set, else (asymmetric) the public half of
+     * the private key, so the issuing application doesn't need both
+     */
+    private function verificationKey(): string
+    {
+        if (!$this->isAsymmetric()) {
+            return $this->verificationKey !== '' ? $this->verificationKey : $this->tokenKey;
+        }
+
+        if ($this->verificationKey !== '') {
+            return self::readKey($this->verificationKey);
+        }
+
+        $privateKey = self::readKey($this->tokenKey);
+
+        if ($privateKey === '') {
+            return '';
+        }
+
+        $resource = openssl_pkey_get_private($privateKey);
+
+        if ($resource === false) {
+            return '';
+        }
+
+        return openssl_pkey_get_details($resource)['key'] ?? '';
+    }
+
+    private function isAsymmetric(): bool
+    {
+        return in_array(substr($this->algorithm, 0, 2), self::ASYMMETRIC_PREFIXES, true);
     }
 
     public function userId(string $token): mixed

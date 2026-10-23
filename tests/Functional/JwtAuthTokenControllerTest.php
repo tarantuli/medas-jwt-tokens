@@ -7,8 +7,12 @@ namespace Medas\JwtTokensTest\Functional;
 use Firebase\JWT\JWT;
 use Medas\Core\Interfaces\{AuthenticationData, CacheManager, Uuid, UuidProvider};
 use Medas\Json\JsonEncoder;
-use Medas\JwtTokens\{Interfaces\RevocationChecker, JwtAuthTokenController};
-use Medas\JwtTokensTest\MockUps\AuthenticationDataMockUp;
+use Medas\JwtTokens\{
+    Exceptions\CannotSignTokens,
+    Interfaces\RevocationChecker,
+    JwtAuthTokenController
+};
+use Medas\JwtTokensTest\MockUps\{AuthenticationDataMockUp, TestKeys};
 use Medas\ObjectToArraySerializer\ObjectToArraySerializer;
 use PHPUnit\Framework\TestCase;
 
@@ -107,22 +111,144 @@ class JwtAuthTokenControllerTest extends TestCase
         );
     }
 
+    public function testAPublicKeyVerifiesTokensOfItsPrivateKey(): void
+    {
+        [$privateKey, $publicKey] = $this->keyPair();
+        $issuer = $this->getTokenController(key: $privateKey, algorithm: 'RS256');
+
+        $verifier = $this->getTokenController(
+            key: '',
+            algorithm: 'RS256',
+            verificationKey: $publicKey
+        );
+
+        $data = new AuthenticationDataMockUp(service(UuidProvider::class)->create());
+
+        self::assertSame(
+            (string) $data->getUserId(),
+            (string) $verifier->userId($issuer->create($data))
+        );
+    }
+
+    public function testTheIssuerVerifiesItsOwnTokensWithoutAPublicKey(): void
+    {
+        [$privateKey] = $this->keyPair();
+        $issuer = $this->getTokenController(key: $privateKey, algorithm: 'RS256');
+        $data = new AuthenticationDataMockUp(service(UuidProvider::class)->create());
+
+        self::assertSame(
+            (string) $data->getUserId(),
+            (string) $issuer->userId($issuer->create($data))
+        );
+    }
+
+    public function testAVerifierCantIssueTokens(): void
+    {
+        [, $publicKey] = $this->keyPair();
+
+        $verifier = $this->getTokenController(
+            key: '',
+            algorithm: 'RS256',
+            verificationKey: $publicKey
+        );
+
+        $this->expectException(CannotSignTokens::class);
+
+        $verifier->create(new AuthenticationDataMockUp(service(UuidProvider::class)->create()));
+    }
+
+    public function testATokenOfAnotherPrivateKeyGivesNoData(): void
+    {
+        [$privateKey] = $this->keyPair();
+        [, $otherPublicKey] = $this->keyPair('B');
+        $issuer = $this->getTokenController(key: $privateKey, algorithm: 'RS256');
+
+        $verifier = $this->getTokenController(
+            key: '',
+            algorithm: 'RS256',
+            verificationKey: $otherPublicKey
+        );
+
+        $token = $issuer->create(new AuthenticationDataMockUp(service(UuidProvider::class)->create()));
+
+        self::assertNull($verifier->data($token));
+    }
+
+    // The classic algorithm confusion: an HS256 token signed with the public key as the secret, which anyone can make
+    public function testAnHmacTokenSignedWithThePublicKeyGivesNoData(): void
+    {
+        [, $publicKey] = $this->keyPair();
+        $forger = $this->getTokenController(key: $publicKey, algorithm: 'HS256');
+
+        $verifier = $this->getTokenController(
+            key: '',
+            algorithm: 'RS256',
+            verificationKey: $publicKey
+        );
+
+        $token = $forger->create(new AuthenticationDataMockUp(service(UuidProvider::class)->create()));
+
+        self::assertNull($verifier->data($token));
+    }
+
+    public function testAKeyCanBeReadFromAFile(): void
+    {
+        [$privateKey, $publicKey] = $this->keyPair();
+        $file = tempnam(sys_get_temp_dir(), 'jwt');
+
+        file_put_contents($file, $publicKey);
+
+        try {
+            $issuer = $this->getTokenController(key: $privateKey, algorithm: 'RS256');
+
+            $verifier = $this->getTokenController(
+                key: '',
+                algorithm: 'RS256',
+                verificationKey: $file
+            );
+
+            $data = new AuthenticationDataMockUp(service(UuidProvider::class)->create());
+
+            self::assertSame(
+                (string) $data->getUserId(),
+                (string) $verifier->userId($issuer->create($data))
+            );
+        }
+
+        finally {
+            unlink($file);
+        }
+    }
+
+    /**
+     * @return array{0: string, 1: string} a private and a public key, PEM: pair A, or B for a second, unrelated one
+     */
+    private function keyPair(string $which = 'A'): array
+    {
+        return $which === 'A'
+            ? [TestKeys::A_PRIVATE, TestKeys::A_PUBLIC]
+            : [TestKeys::B_PRIVATE, TestKeys::B_PUBLIC];
+    }
+
     // Built by hand, not through the service manager: that hands out one shared
     // controller, so a second test could not get one with another lifetime.
     private function getTokenController(
         int                    $lifetime = 3600,
         string|null            $key = null,
         RevocationChecker|null $revocationChecker = null,
+        string                 $algorithm = 'HS256',
+        string                 $verificationKey = '',
     ): JwtAuthTokenController
     {
         return new JwtAuthTokenController(
             tokenKey: $key ?? random_bytes(32),
-            algorithm: 'HS256',
+            algorithm: $algorithm,
             lifetime: $lifetime,
             serializer: service(ObjectToArraySerializer::class),
             cacheManager: service(CacheManager::class),
             jsonEncoder: service(JsonEncoder::class),
             revocationChecker: $revocationChecker,
+            verificationKey: $verificationKey,
         );
     }
 }

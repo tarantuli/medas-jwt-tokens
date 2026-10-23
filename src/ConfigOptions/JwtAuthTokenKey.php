@@ -32,16 +32,18 @@ readonly class JwtAuthTokenKey implements ConfigOption, IsSensitive
 
     public function description(): string
     {
-        return 'The key used to sign authentication tokens.';
+        return 'The key that signs authentication tokens: the shared secret for HMAC algorithms (HS256), or the '
+            . 'private key (PEM, or the path to a PEM file) for asymmetric ones (RS256, ES256). Leave it empty in an '
+            . 'application that only verifies tokens, and set authentication-token-verification-key instead.';
     }
 
     public function hasDefault(): bool
     {
-        return false;
+        return true;
     }
 
-    public function default(): null
+    public function default(): string
     {
-        return null;
+        return '';
     }
 }
