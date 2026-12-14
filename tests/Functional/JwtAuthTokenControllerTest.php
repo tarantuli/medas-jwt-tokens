@@ -35,7 +35,6 @@ class JwtAuthTokenControllerTest extends TestCase
     public function testATokenCarriesWhenItWasIssuedAndWhenItExpires(): void
     {
         $token = $this->getTokenController(lifetime: 600)
-
             ->create(new AuthenticationDataMockUp(service(UuidProvider::class)->create()));
 
         // The claims sit in the middle part of the token, readable without the key.
@@ -73,8 +72,7 @@ class JwtAuthTokenControllerTest extends TestCase
 
     public function testARevokedTokenGivesNoData(): void
     {
-        $checker = new class implements RevocationChecker
-        {
+        $checker = new class implements RevocationChecker {
             public int|null $issuedAt = null;
 
             public function isRevoked(AuthenticationData $data, int $issuedAt): bool
@@ -94,8 +92,7 @@ class JwtAuthTokenControllerTest extends TestCase
 
     public function testATokenTheCheckerKeepsGivesData(): void
     {
-        $checker = new class implements RevocationChecker
-        {
+        $checker = new class implements RevocationChecker {
             public function isRevoked(AuthenticationData $data, int $issuedAt): bool
             {
                 return false;
@@ -214,7 +211,6 @@ class JwtAuthTokenControllerTest extends TestCase
                 (string) $verifier->userId($issuer->create($data))
             );
         }
-
         finally {
             unlink($file);
         }

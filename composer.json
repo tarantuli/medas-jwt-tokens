@@ -14,7 +14,7 @@
   "require": {
     "firebase/php-jwt": "^7.0",
     "ext-openssl": "*",
-    "morphp/medas-core": "^4",
+    "morphp/medas-core": "^5",
     "morphp/medas-json": "^3",
     "morphp/medas-object-to-array-serializer": "^3",
     "php": "^8.4"

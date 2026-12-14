@@ -45,17 +45,18 @@ readonly class JwtAuthTokenController implements AuthenticationTokenController
     }
 
     public function __construct(
+        private CacheManager                      $cacheManager,
+        private JsonEncoder                       $jsonEncoder,
+        private ObjectToArraySerializer           $serializer,
+
+        #[ConfigValue(ConfigOptions\JwtAuthTokenLifetime::class)]
+        private int                               $lifetime,
+
         #[ConfigValue(ConfigOptions\JwtAuthTokenKey::class)]
         private string                            $tokenKey,
 
         #[ConfigValue(ConfigOptions\JwtAuthTokenAlgorithm::class)]
         private string                            $algorithm,
-
-        #[ConfigValue(ConfigOptions\JwtAuthTokenLifetime::class)]
-        private int                               $lifetime,
-        private ObjectToArraySerializer           $serializer,
-        private CacheManager                      $cacheManager,
-        private JsonEncoder                       $jsonEncoder,
 
         // Optional: an application that can take tokens back registers one.
         private Interfaces\RevocationChecker|null $revocationChecker = null,
